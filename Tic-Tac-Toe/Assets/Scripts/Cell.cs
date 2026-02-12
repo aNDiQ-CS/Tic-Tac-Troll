@@ -1,46 +1,79 @@
+using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
-using TMPro;
 
 public class Cell : MonoBehaviour
 {
     public int x, y;
-    public Button button;
-    public TMP_Text label; // или Image, если используете иконки
 
-    Board ownerBoard;
+    [SerializeField] private Button m_button;
+    [SerializeField] private TMP_Text m_label;
+    private CanvasGroup m_canvasGroup;
+
+    private Board ownerBoard;
 
     public void Init(Board board, int x, int y)
-    {        
-        ownerBoard = board;        
+    {
+        ownerBoard = board;
         this.x = x;
         this.y = y;
-        if (button == null) button = GetComponent<Button>();
-        if (label == null) label = GetComponentInChildren<TMP_Text>();
-        button.onClick.RemoveAllListeners();
-        button.onClick.AddListener(OnClick);
-        SetMark(0);
+        if (m_button == null) m_button = GetComponent<Button>();
+        if (m_label == null) m_label = GetComponentInChildren<TMP_Text>();
+        m_canvasGroup = GetComponent<CanvasGroup>();
+        if (m_canvasGroup == null)
+        {
+            m_canvasGroup = gameObject.AddComponent<CanvasGroup>();
+        }
+
+        m_button.onClick.RemoveAllListeners();
+        m_button.onClick.AddListener(OnClick);
+        SetMark(Board.CellState.Empty);
+        SetHidden(false);
     }
 
-    public void OnClick()
+    void OnClick()
     {
         ownerBoard.OnCellClicked(x, y);
     }
 
+    public void SetMark(Board.CellState state)
+    {
+        if (m_label == null) return;
+        switch (state)
+        {
+            case Board.CellState.Empty: m_label.text = ""; break;
+            case Board.CellState.Player: m_label.text = "X"; break;
+            case Board.CellState.Ai: m_label.text = "O"; break;
+        }
+
+        bool interact = (state == Board.CellState.Empty) && !IsHidden();
+        if (m_button != null) m_button.interactable = interact;
+        if (m_canvasGroup != null) m_canvasGroup.interactable = interact;
+    }
+
     public void SetMark(int playerId)
     {
-        // playerId: 0 empty, 1 player, 2 ai
-        Debug.Log(label);
-        if (label == null) return;
-        Debug.LogWarning(playerId);
+        SetMark((Board.CellState)playerId);
+    }
 
-        switch (playerId)
+    public void SetInteractable(bool v)
+    {
+        if (m_button != null) m_button.interactable = v;
+        if (m_canvasGroup != null) m_canvasGroup.interactable = v;
+    }
+
+    public void SetHidden(bool hidden)
+    {
+        if (m_canvasGroup != null)
         {
-            case 0: label.text = ""; break;
-            case 1: label.text = "X"; break;
-            case 2: label.text = "O"; break;
+            m_canvasGroup.alpha = hidden ? 0f : 1f;
+            m_canvasGroup.blocksRaycasts = !hidden;
+            m_canvasGroup.interactable = !hidden;
         }
-        // optionally disable interactability when occupied
-        button.interactable = (playerId == 0);
+    }
+
+    public bool IsHidden()
+    {
+        return m_canvasGroup != null && m_canvasGroup.alpha == 0f;
     }
 }

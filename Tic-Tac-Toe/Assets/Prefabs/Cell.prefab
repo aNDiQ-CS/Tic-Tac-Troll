@@ -284,5 +284,5 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Cell
   x: 0
   y: 0
-  button: {fileID: 0}
-  label: {fileID: 0}
+  m_button: {fileID: 5631645817341259621}
+  m_label: {fileID: 4990715081109432657}

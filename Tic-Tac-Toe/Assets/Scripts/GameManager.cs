@@ -1,118 +1,129 @@
 using UnityEngine;
 using UnityEngine.UI;
 using System.Collections;
+using TMPro;
 
 public class GameManager : MonoBehaviour
 {
     public static GameManager Instance { get; private set; }
 
-    [Header("Boards")]
-    public Board playerBoardComponent;
-    public Board aiBoardComponent;
+    [Header("Board")]
+    [SerializeField] private Board m_boardComponent; 
 
-    [Header("Prefabs")]
-    public GameObject cellPrefab;
-    public RectTransform playerGridParent;
-    public RectTransform aiGridParent;
+    [Header("Prefabs & UI")]
+    [SerializeField] private GameObject m_cellPrefab;
+    [SerializeField] private RectTransform m_gridParent;
+    [SerializeField] private TMP_Text m_statusText;
+    [SerializeField] private Button m_restartButton;
 
     [Header("Settings")]
-    public int playerBoardSize = 3;
-    public int aiBoardSize = 5;
-    public int winLength = 3;
-    public int aiMovesPerTurn = 2;
+    [SerializeField] private int m_boardSize = 5;
+    [SerializeField] private int m_playerActiveSize = 3;
+    [SerializeField] private int m_winLength = 3;
+    [SerializeField] private int m_aiMovesPerTurn = 1;
+    [SerializeField] private int m_aiOuterEveryNthMove = 3; 
 
-    [Header("UI")]
-    public Text statusText;
-    public Button restartButton;
+    private AiController m_aiController;
+    private bool m_canPlace = true;
+    private bool m_gameOver = false;
+    private int m_aiSuccessfulPlacements = 0;
 
-    AiController aiController;
-    bool gameOver = false;
-
-    void Awake()
+    private void Awake()
     {
         if (Instance != null && Instance != this) Destroy(gameObject);
         else Instance = this;
     }
 
-    void Start()
+    private void Start()
     {
-        // initialize boards
-        playerBoardComponent.Init(playerBoardSize, winLength, cellPrefab, playerGridParent);
-        aiBoardComponent.Init(aiBoardSize, winLength, cellPrefab, aiGridParent);
-
-        aiController = new AiController(aiBoardComponent);
-
-        if (restartButton != null) restartButton.onClick.AddListener(Restart);
-        UpdateStatus("Your turn");
-    }
-
-    public void PlayerAttemptPlace(int x, int y, Board originBoard)
-    {
-        if (gameOver) return;
-        // only allow clicks on player's board
-        if (originBoard != playerBoardComponent) return;
-        Debug.Log("TR");
-        bool placed = playerBoardComponent.PlaceMark(x, y, 1);
-        if (!placed) return;
-
-        if (playerBoardComponent.CheckWin(1))
+        if (m_boardComponent == null)
         {
-            GameOver("You win!");
+            Debug.LogError("GameManager: m_boardComponent is null");
             return;
         }
 
-        // AI turn
-        UpdateStatus("AI thinking...");
+        m_boardComponent.Init(m_boardSize, m_winLength, m_playerActiveSize, m_cellPrefab, m_gridParent);
+        m_aiController = new AiController(m_boardComponent);
+        if (m_restartButton != null) m_restartButton.onClick.AddListener(Restart);
+        UpdateStatus("Ваш ход");
+    }
+
+    public void PlayerAttemptPlace(int x, int y, Board origin)
+    {
+        if (!m_canPlace) return;
+        if (m_gameOver) return;
+        if (origin != m_boardComponent) return;
+        if (!m_boardComponent.IsCellInPlayerArea(x, y)) return;
+
+        bool placed = m_boardComponent.PlaceMark(x, y, (int)Board.CellState.Player);
+        if (!placed) return;
+
+        if (m_boardComponent.CheckWin((int)Board.CellState.Player))
+        {
+            GameOver("Влад, ты как умудрился выиграть?");
+            return;
+        }
+
+        UpdateStatus("Ход ИИ...");
         StartCoroutine(AiTurnCoroutine());
     }
 
-    IEnumerator AiTurnCoroutine()
+    private IEnumerator AiTurnCoroutine()
     {
-        yield return new WaitForSeconds(0.3f); // small delay for UX
+        m_canPlace = false;
+        yield return new WaitForSeconds(Random.Range(0.3f, 1.5f));
 
-        aiController.MakeMoves(aiMovesPerTurn);
-
-        if (aiBoardComponent.CheckWin(2))
+        for (int i = 0; i < m_aiMovesPerTurn; i++)
         {
-            GameOver("AI wins!");
-            yield break;
+            bool aiPlaced = m_aiController.MakeSingleMove(m_aiSuccessfulPlacements, m_aiOuterEveryNthMove);
+            if (aiPlaced) m_aiSuccessfulPlacements++;
+
+            if (m_boardComponent.CheckWin((int)Board.CellState.Ai))
+            {
+                GameOver("Skill Issue!");
+                yield break;
+            }
+
+            if (IsPlayerAreaFull())
+            {
+                GameOver("Ничья!");
+                yield break;
+            }
+            
         }
 
-        // check draw on player board possibility
-        if (IsBoardFull(playerBoardComponent))
-        {
-            GameOver("Draw!");
-            yield break;
-        }
-
-        UpdateStatus("Your turn");
+        UpdateStatus("Ваш ход");
+        m_canPlace = true;
     }
 
-    bool IsBoardFull(Board b)
+    private bool IsPlayerAreaFull()
     {
-        for (int x = 0; x < b.size; x++)
-            for (int y = 0; y < b.size; y++)
-                if (b.GetCell(x, y) == 0) return false;
+        for (int x = 0; x < m_boardComponent.size; x++)
+            for (int y = 0; y < m_boardComponent.size; y++)
+                if (m_boardComponent.IsCellInPlayerArea(x, y) && m_boardComponent.GetCell(x, y) == 0) return false;
         return true;
     }
 
-    void GameOver(string text)
+    private void GameOver(string text)
     {
-        gameOver = true;
+        m_gameOver = true;
         UpdateStatus(text);
     }
 
-    void UpdateStatus(string text)
+    private void UpdateStatus(string text)
     {
-        if (statusText != null) statusText.text = text;
+        if (m_statusText != null) m_statusText.text = text;
     }
 
     public void Restart()
     {
-        gameOver = false;
-        playerBoardComponent.ResetBoard();
-        aiBoardComponent.ResetBoard();
-        aiController = new AiController(aiBoardComponent);
-        UpdateStatus("Your turn");
+        if (!m_canPlace && !m_gameOver) return;
+        m_canPlace = true;
+        m_gameOver = false;
+        m_aiSuccessfulPlacements = 0;
+        m_boardComponent.ResetBoard();
+        m_aiController = new AiController(m_boardComponent);
+        UpdateStatus("Ваш ход");
     }
 }
+ 
